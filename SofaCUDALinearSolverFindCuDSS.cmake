@@ -14,6 +14,8 @@
 # cudss_ROOT and the hints), selecting the build matching the CUDA toolkit in use.
 # A specific installation can be selected with cudss_ROOT (CMake or environment variable),
 # CUDSS_ROOT / CUDSS_DIR (environment variables), or cudss_DIR pointing to the config directory.
+# As for any package, the result is cached in cudss_DIR: clear it to switch installation, e.g.
+#   cmake -U cudss_DIR -Dcudss_ROOT="C:/Program Files/NVIDIA cuDSS/v0.7" .
 #
 # Note: paths passed to sofa_find_package must use forward slashes, since backslashes
 # are interpreted as escape sequences when the macro re-parses its arguments.
@@ -46,6 +48,12 @@ if(WIN32)
     list(APPEND _cudss_hints ${_cudss_versioned_dirs})
 endif()
 
+# cudss-config.cmake recomputes these from its own location, but reuses cached values from a
+# previously selected installation if present: clear them so they always match cudss_DIR.
+unset(cudss_INCLUDE_DIR CACHE)
+unset(cudss_LIBRARY_DIR CACHE)
+unset(cudss_BINARY_DIR CACHE)
+
 if(_cudss_hints)
     sofa_find_package(cudss QUIET HINTS ${_cudss_hints} PATH_SUFFIXES ${_cudss_path_suffixes})
 else()
@@ -53,7 +61,7 @@ else()
 endif()
 
 if(cudss_FOUND)
-    message(STATUS "${PROJECT_NAME}: cuDSS found (${cudss_DIR}), enabling CUDASparseCholeskySolverCUDSS.")
+    message(STATUS "${PROJECT_NAME}: cuDSS ${cudss_VERSION} found (${cudss_DIR}), enabling CUDASparseCholeskySolverCUDSS.")
 else()
     message(STATUS "${PROJECT_NAME}: cuDSS not found, CUDASparseCholeskySolverCUDSS will not be compiled.")
 endif()
