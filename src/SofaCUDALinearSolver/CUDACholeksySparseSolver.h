@@ -61,7 +61,7 @@ private:
     int singularity;
 
     // csr format
-    int* host_RowPtr; 
+    int* host_RowPtr;
     int* host_ColsInd;
     Real* host_values;
 
@@ -97,7 +97,7 @@ private:
 
     void* buffer_gpu;
     void* buffer_cpu;
-   
+
     bool notSameShape;
 
     int previous_n;
@@ -116,7 +116,7 @@ private:
     void symbolicFactorization();
 
     sofa::linearalgebra::CompressedRowSparseMatrix<Real> m_filteredMatrix;
-    
+
 };
 // compare the shape of 2 matrices given in csr format, return true if the matrices don't have the same shape
 bool compareMatrixShape(int, const int *,const int *, int,const int *,const int *) ;
