@@ -7,13 +7,9 @@ project(SofaCUDALinearSolver VERSION 1.0 LANGUAGES CUDA CXX)
 find_package(Sofa.Core REQUIRED)
 sofa_find_package(Sofa.Component.LinearSolver.Iterative REQUIRED)
 sofa_find_package(CUDAToolkit 12.0 REQUIRED)
-sofa_find_package(cudss QUIET)
 
-if(cudss_FOUND)
-    message("cudss has been found, enabling CUDACholeksySparseSolverCUDSS.")
-else()
-    message("cudss has not been found, cudss-based Solver will not be compiled.")
-endif()
+## Optional dependencies
+include(${CMAKE_CURRENT_SOURCE_DIR}/SofaCUDALinearSolverFindCuDSS.cmake)
 
 # List all files
 set(SOFACUDALINEARSOLVER_SRC_DIR src/${PROJECT_NAME})
@@ -47,7 +43,7 @@ add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${README_FILE
 # Link the plugin library to its dependency(ies).
 target_link_libraries(${PROJECT_NAME} Sofa.Core)
 target_link_libraries(${PROJECT_NAME} Sofa.Component.LinearSolver.Iterative)
-target_link_libraries(${PROJECT_NAME} CUDA::cudart CUDA::cusparse CUDA::cusolver cudss)
+target_link_libraries(${PROJECT_NAME} CUDA::cudart CUDA::cusparse CUDA::cusolver)
 
 if(cudss_FOUND)
     target_link_libraries(${PROJECT_NAME} cudss)
