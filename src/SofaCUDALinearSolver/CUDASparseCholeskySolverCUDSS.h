@@ -51,6 +51,7 @@ public:
     typedef typename Matrix::Real Real;
     typedef sofa::component::linearsolver::MatrixLinearSolver<TMatrix,TVector> Inherit;
 
+    void init() override;
     void solve (Matrix& M, Vector& x, Vector& b) override;
     void invert(Matrix& M) override;
 
@@ -122,6 +123,7 @@ private:
 
     // GPU path methods (cuDSS)
     void initCuDSS();
+    void warmUpCuDSS();
     void cleanupCuDSS();
     void invertGPU();
     void solveGPU(int n, Real* b_host, Real* x_host);
