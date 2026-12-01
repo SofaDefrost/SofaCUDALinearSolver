@@ -32,6 +32,53 @@
 namespace sofa::component::linearsolver::direct
 {
 
+// ============================================================================
+// cuDSS API compatibility layer
+// ============================================================================
+// API changes handled here (CUDSS_VERSION = major * 10000 + minor * 100 + patch):
+// - 0.8: the reordering algorithm enum cudssAlgType_t (CUDSS_ALG_*) is renamed
+//        cudssReorderingAlg_t (CUDSS_REORDERING_ALG_*). Numeric values are unchanged.
+// - 0.8: data types are given as cudssDataType_t (CUDSS_R_*) instead of cudaDataType_t.
+//        In 1.0, cudssDataType_t is a deprecated alias of cudaDataType_t again, but the
+//        CUDSS_R_* names are kept, so they are used for all versions >= 0.8.
+// - 0.8: cudssMatrixCreateCsr takes an additional type for the row offsets array.
+
+#if CUDSS_VERSION >= 800
+using CuDSSReorderingAlg = cudssReorderingAlg_t;
+inline constexpr CuDSSReorderingAlg CuDSSReorderingDefault = CUDSS_REORDERING_ALG_DEFAULT;
+inline constexpr CuDSSReorderingAlg CuDSSReorderingAMD = CUDSS_REORDERING_ALG_AMD;
+
+using CuDSSDataType = decltype(CUDSS_R_32F); // cudssDataType_t in 0.8, cudaDataType_t from 1.0
+inline constexpr CuDSSDataType CuDSSTypeInt32 = CUDSS_R_32I;
+inline constexpr CuDSSDataType CuDSSTypeFloat = CUDSS_R_32F;
+inline constexpr CuDSSDataType CuDSSTypeDouble = CUDSS_R_64F;
+#else
+using CuDSSReorderingAlg = cudssAlgType_t;
+inline constexpr CuDSSReorderingAlg CuDSSReorderingDefault = CUDSS_ALG_DEFAULT;
+inline constexpr CuDSSReorderingAlg CuDSSReorderingAMD = CUDSS_ALG_3;
+
+using CuDSSDataType = cudaDataType_t;
+inline constexpr CuDSSDataType CuDSSTypeInt32 = CUDA_R_32I;
+inline constexpr CuDSSDataType CuDSSTypeFloat = CUDA_R_32F;
+inline constexpr CuDSSDataType CuDSSTypeDouble = CUDA_R_64F;
+#endif
+
+// Create a CSR matrix wrapper whose row offsets and column indices share the same type
+inline cudssStatus_t cudssMatrixCreateCsrCompat(
+    cudssMatrix_t* matrix, int64_t nrows, int64_t ncols, int64_t nnz,
+    void* rowStart, void* rowEnd, void* colIndices, void* values,
+    CuDSSDataType indexType, CuDSSDataType valueType,
+    cudssMatrixType_t mtype, cudssMatrixViewType_t mview, cudssIndexBase_t indexBase)
+{
+#if CUDSS_VERSION >= 800
+    return cudssMatrixCreateCsr(matrix, nrows, ncols, nnz, rowStart, rowEnd, colIndices, values,
+                                indexType /*offsetType*/, indexType, valueType, mtype, mview, indexBase);
+#else
+    return cudssMatrixCreateCsr(matrix, nrows, ncols, nnz, rowStart, rowEnd, colIndices, values,
+                                indexType, valueType, mtype, mview, indexBase);
+#endif
+}
+
 // Helper macro for cuDSS error checking
 #define checkCuDSS(status) __checkCuDSS(status, __FILE__, __LINE__)
 
@@ -49,6 +96,9 @@ inline void __checkCuDSS(cudssStatus_t status, const char* file, int line)
             case CUDSS_STATUS_NOT_SUPPORTED: statusName = "NOT_SUPPORTED"; break;
             case CUDSS_STATUS_EXECUTION_FAILED: statusName = "EXECUTION_FAILED"; break;
             case CUDSS_STATUS_INTERNAL_ERROR: statusName = "INTERNAL_ERROR"; break;
+#if CUDSS_VERSION >= 800
+            case CUDSS_STATUS_IR_FAILED: statusName = "IR_FAILED"; break;
+#endif
             default: break;
         }
         msg_error("SofaCUDALinearSolver") << "cuDSS error at " << file << ":" << line
@@ -147,13 +197,13 @@ void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::initCuDSS()
     checkCuDSS(cudssDataCreate(cudssHandle, &cudssData));
 
     // Configure reordering algorithm based on user selection
-    // cuDSS options: CUDSS_ALG_DEFAULT (METIS-based), CUDSS_ALG_3 (AMD)
+    // cuDSS options: DEFAULT (METIS-based nested dissection), AMD
     int permOption = d_typePermutation.getValue().getSelectedId();
-    cudssAlgType_t reorderAlg = CUDSS_ALG_DEFAULT;
+    CuDSSReorderingAlg reorderAlg = CuDSSReorderingDefault;
 
     if (permOption == 2) // AMD
     {
-        reorderAlg = CUDSS_ALG_3;
+        reorderAlg = CuDSSReorderingAMD;
     }
     // For None, RCM, METIS -> use DEFAULT (METIS-based nested dissection)
 
@@ -226,17 +276,17 @@ void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::invertGPU()
         if (cudssMatrixB) { cudssMatrixDestroy(cudssMatrixB); cudssMatrixB = nullptr; }
 
         // Determine data type
-        cudaDataType_t valueType = std::is_same_v<Real, double> ? CUDA_R_64F : CUDA_R_32F;
+        const CuDSSDataType valueType = std::is_same_v<Real, double> ? CuDSSTypeDouble : CuDSSTypeFloat;
 
         // Create sparse matrix wrapper (SPD = Symmetric Positive Definite -> Cholesky)
-        checkCuDSS(cudssMatrixCreateCsr(
+        checkCuDSS(cudssMatrixCreateCsrCompat(
             &cudssMatrixA,
             rows, cols, nnz,
             device_RowPtr,
             nullptr,  // rowEnd (optional)
             device_ColsInd,
             device_values,
-            CUDA_R_32I,         // index type
+            CuDSSTypeInt32,     // index type (row offsets and column indices)
             valueType,          // value type
             CUDSS_MTYPE_SPD,    // matrix type: symmetric positive definite
             CUDSS_MVIEW_FULL,   // full matrix view (we have full symmetric matrix)
