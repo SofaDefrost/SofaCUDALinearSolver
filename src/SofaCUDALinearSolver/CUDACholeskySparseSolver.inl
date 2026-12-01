@@ -68,8 +68,7 @@ CUDASparseCholeskySolver<TMatrix,TVector>::CUDASparseCholeskySolver()
     device_x = nullptr;
     device_b = nullptr;
 
-    buffer_cpu = nullptr;
-    buffer_gpu = nullptr;
+    device_workBuffer = nullptr;
     device_info = nullptr;
     host_info = nullptr;
 
@@ -102,6 +101,8 @@ CUDASparseCholeskySolver<TMatrix,TVector>::~CUDASparseCholeskySolver()
     checkCudaErrors(cudaFree(device_RowPtr));
     checkCudaErrors(cudaFree(device_ColsInd));
     checkCudaErrors(cudaFree(device_values));
+
+    checkCudaErrors(cudaFree(device_workBuffer));
 
     cusolverSpDestroy(handle);
     cusolverSpDestroyCsrcholInfo(device_info);
@@ -157,12 +158,12 @@ void CUDASparseCholeskySolver<TMatrix, TVector>::numericFactorization()
         if constexpr (std::is_same_v<Real, double>)
         {
             checksolver(cusolverSpDcsrcholFactorHost( handle, rows, nnz, descr, hValues, hRow, hCol,
-                host_info, buffer_gpu ));
+                host_info, host_workBuffer.data() ));
         }
         else
         {
             checksolver(cusolverSpScsrcholFactorHost( handle, rows, nnz, descr, hValues, hRow, hCol,
-                host_info, buffer_gpu ));
+                host_info, host_workBuffer.data() ));
         }
     }
     else
@@ -170,12 +171,12 @@ void CUDASparseCholeskySolver<TMatrix, TVector>::numericFactorization()
         if constexpr (std::is_same_v<Real, double>)
         {
             checksolver(cusolverSpDcsrcholFactor( handle, rows, nnz, descr, device_values, device_RowPtr, device_ColsInd,
-                device_info, buffer_gpu ));
+                device_info, device_workBuffer ));
         }
         else
         {
             checksolver(cusolverSpScsrcholFactor( handle, rows, nnz, descr, device_values, device_RowPtr, device_ColsInd,
-                device_info, buffer_gpu ));
+                device_info, device_workBuffer ));
         }
     }
 }
@@ -244,9 +245,12 @@ void CUDASparseCholeskySolver<TMatrix,TVector>:: invert(Matrix& M)
 
         if (d_hardware.getValue().getSelectedId() != 0)
         {
+            if(device_RowPtr) checkCudaErrors(cudaFree(device_RowPtr));
             checkCudaErrors(cudaMalloc( &device_RowPtr, sizeof(int)*( rows +1) ));
 
+            if(device_x) checkCudaErrors(cudaFree(device_x));
             checkCudaErrors(cudaMalloc(&device_x, sizeof(Real)*cols));
+            if(device_b) checkCudaErrors(cudaFree(device_b));
             checkCudaErrors(cudaMalloc(&device_b, sizeof(Real)*cols));
         }
     }
@@ -293,8 +297,7 @@ void CUDASparseCholeskySolver<TMatrix,TVector>:: invert(Matrix& M)
         checksolver( cusolverSpXcsrperm_bufferSizeHost(handle, rows, cols, nnz, descr, host_RowPtr, host_ColsInd
                                                     , host_perm.data(), host_perm.data(), &size_perm) );
 
-        if(buffer_cpu) free(buffer_cpu);
-        buffer_cpu = (void*)malloc(sizeof(char)*size_perm) ;
+        host_permBuffer.resize(size_perm);
 
         host_map.resize(nnz);
         std::iota(host_map.begin(), host_map.end(), 0);
@@ -303,7 +306,7 @@ void CUDASparseCholeskySolver<TMatrix,TVector>:: invert(Matrix& M)
         for(int i=0;i<rows+1;i++) host_rowPermuted[i] = host_RowPtr[i];
         for(int i=0;i<nnz;i++) host_colPermuted[i] = host_ColsInd[i];
         checksolver( cusolverSpXcsrpermHost( handle, rows, cols, nnz, descr, host_rowPermuted.data(), host_colPermuted.data()
-                                        , host_perm.data(), host_perm.data(), host_map.data(), buffer_cpu ));
+                                        , host_perm.data(), host_perm.data(), host_map.data(), host_permBuffer.data() ));
     }
 
     // send data to the device
@@ -352,14 +355,14 @@ void CUDASparseCholeskySolver<TMatrix,TVector>:: invert(Matrix& M)
 
         setWorkspace();
 
-        if(buffer_gpu) cudaFree(buffer_gpu);
         if (d_hardware.getValue().getSelectedId() == 0)
         {
-            checkCudaErrors(cudaMallocHost(&buffer_gpu, sizeof(char)*size_work));
+            host_workBuffer.resize(size_work);
         }
         else
         {
-            checkCudaErrors(cudaMalloc(&buffer_gpu, sizeof(char)*size_work));
+            if(device_workBuffer) checkCudaErrors(cudaFree(device_workBuffer));
+            checkCudaErrors(cudaMalloc(&device_workBuffer, sizeof(char)*size_work));
         }
     }
 
@@ -380,22 +383,22 @@ void CUDASparseCholeskySolver<TMatrix, TVector>::solve_impl(int n, Real* b, Real
 
         if constexpr (std::is_same_v<Real, double>)
         {
-            checksolver(cusolverSpDcsrcholSolveHost( handle, n, host_b, host_x, host_info, buffer_gpu ));
+            checksolver(cusolverSpDcsrcholSolveHost( handle, n, host_b, host_x, host_info, host_workBuffer.data() ));
         }
         else
         {
-            checksolver(cusolverSpScsrcholSolveHost( handle, n, host_b, host_x, host_info, buffer_gpu ));
+            checksolver(cusolverSpScsrcholSolveHost( handle, n, host_b, host_x, host_info, host_workBuffer.data() ));
         }
     }
     else
     {
         if constexpr (std::is_same_v<Real, double>)
         {
-            checksolver(cusolverSpDcsrcholSolve( handle, n, device_b, device_x, device_info, buffer_gpu ));
+            checksolver(cusolverSpDcsrcholSolve( handle, n, device_b, device_x, device_info, device_workBuffer ));
         }
         else
         {
-            checksolver(cusolverSpScsrcholSolve( handle, n, device_b, device_x, device_info, buffer_gpu ));
+            checksolver(cusolverSpScsrcholSolve( handle, n, device_b, device_x, device_info, device_workBuffer ));
         }
     }
 }
