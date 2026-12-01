@@ -43,11 +43,7 @@ add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${README_FILE
 # Link the plugin library to its dependency(ies).
 target_link_libraries(${PROJECT_NAME} Sofa.Core)
 target_link_libraries(${PROJECT_NAME} Sofa.Component.LinearSolver.Iterative)
-target_link_libraries(${PROJECT_NAME} CUDA::cudart CUDA::cusparse CUDA::cusolver cudss)
-
-if(cudss_FOUND)
-    target_link_libraries(${PROJECT_NAME} cudss)
-endif()
+target_link_libraries(${PROJECT_NAME} CUDA::cudart CUDA::cusparse CUDA::cusolver)
 
 if(cudss_FOUND)
     target_link_libraries(${PROJECT_NAME} cudss)
