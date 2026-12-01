@@ -193,6 +193,82 @@ void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::init()
         checkCuDSS(cudssCreate(&cudssHandle));
         checkCuDSS(cudssSetStream(cudssHandle, stream));
     }
+
+    if (d_hardware.getValue().getSelectedId() == 1)
+    {
+        sofa::helper::ScopedAdvancedTimer warmUpTimer("cuDSS warm-up");
+        initCuDSS();
+        warmUpCuDSS();
+    }
+}
+
+template<class TMatrix, class TVector>
+void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::warmUpCuDSS()
+{
+    // Run analysis, factorization and solve on a tiny SPD system, so that one-time costs
+    // (lazy loading of CUDA modules, cuDSS internal setup) are paid at init and not
+    // during the first time step. Uses a temporary cudssData so the real one is untouched.
+    constexpr int n = 8;
+    constexpr int nnzTiny = 3 * n - 2;
+
+    // Tridiagonal matrix (2 on the diagonal, -1 off-diagonal): SPD
+    int rowPtr[n + 1];
+    int colInd[nnzTiny];
+    Real values[nnzTiny];
+    Real rhs[n];
+    int k = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        rowPtr[i] = k;
+        if (i > 0)     { colInd[k] = i - 1; values[k++] = Real(-1); }
+        colInd[k] = i; values[k++] = Real(2);
+        if (i < n - 1) { colInd[k] = i + 1; values[k++] = Real(-1); }
+        rhs[i] = Real(1);
+    }
+    rowPtr[n] = k;
+
+    int* dRowPtr = nullptr;
+    int* dColInd = nullptr;
+    Real* dValues = nullptr;
+    Real* dX = nullptr;
+    Real* dB = nullptr;
+    checkCudaErrors(cudaMalloc(&dRowPtr, sizeof(int) * (n + 1)));
+    checkCudaErrors(cudaMalloc(&dColInd, sizeof(int) * nnzTiny));
+    checkCudaErrors(cudaMalloc(&dValues, sizeof(Real) * nnzTiny));
+    checkCudaErrors(cudaMalloc(&dX, sizeof(Real) * n));
+    checkCudaErrors(cudaMalloc(&dB, sizeof(Real) * n));
+    checkCudaErrors(cudaMemcpyAsync(dRowPtr, rowPtr, sizeof(rowPtr), cudaMemcpyHostToDevice, stream));
+    checkCudaErrors(cudaMemcpyAsync(dColInd, colInd, sizeof(colInd), cudaMemcpyHostToDevice, stream));
+    checkCudaErrors(cudaMemcpyAsync(dValues, values, sizeof(values), cudaMemcpyHostToDevice, stream));
+    checkCudaErrors(cudaMemcpyAsync(dB, rhs, sizeof(rhs), cudaMemcpyHostToDevice, stream));
+
+    const CuDSSDataType valueType = std::is_same_v<Real, double> ? CuDSSTypeDouble : CuDSSTypeFloat;
+
+    cudssData_t data = nullptr;
+    cudssMatrix_t A = nullptr;
+    cudssMatrix_t X = nullptr;
+    cudssMatrix_t B = nullptr;
+    checkCuDSS(cudssDataCreate(cudssHandle, &data));
+    checkCuDSS(cudssMatrixCreateCsrCompat(&A, n, n, nnzTiny, dRowPtr, nullptr, dColInd, dValues,
+                                          CuDSSTypeInt32, valueType,
+                                          CUDSS_MTYPE_SPD, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO));
+    checkCuDSS(cudssMatrixCreateDn(&X, n, 1, n, dX, valueType, CUDSS_LAYOUT_COL_MAJOR));
+    checkCuDSS(cudssMatrixCreateDn(&B, n, 1, n, dB, valueType, CUDSS_LAYOUT_COL_MAJOR));
+
+    checkCuDSS(cudssExecute(cudssHandle, CUDSS_PHASE_ANALYSIS, cudssConfig, data, A, X, B));
+    checkCuDSS(cudssExecute(cudssHandle, CUDSS_PHASE_FACTORIZATION, cudssConfig, data, A, X, B));
+    checkCuDSS(cudssExecute(cudssHandle, CUDSS_PHASE_SOLVE, cudssConfig, data, A, X, B));
+    cudaStreamSynchronize(stream);
+
+    cudssMatrixDestroy(A);
+    cudssMatrixDestroy(X);
+    cudssMatrixDestroy(B);
+    cudssDataDestroy(cudssHandle, data);
+    cudaFree(dRowPtr);
+    cudaFree(dColInd);
+    cudaFree(dValues);
+    cudaFree(dX);
+    cudaFree(dB);
 }
 
 // ============================================================================

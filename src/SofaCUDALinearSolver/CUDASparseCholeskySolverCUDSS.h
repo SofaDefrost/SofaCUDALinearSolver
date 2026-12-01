@@ -123,6 +123,7 @@ private:
 
     // GPU path methods (cuDSS)
     void initCuDSS();
+    void warmUpCuDSS();
     void cleanupCuDSS();
     void invertGPU();
     void solveGPU(int n, Real* b_host, Real* x_host);
