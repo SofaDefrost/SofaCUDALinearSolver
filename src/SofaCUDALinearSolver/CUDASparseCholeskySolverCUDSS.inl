@@ -171,6 +171,7 @@ template<class TMatrix, class TVector>
 CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::~CUDASparseCholeskySolverCUDSS()
 {
     cleanupCuDSS();
+    if (cudssHandle) { cudssDestroy(cudssHandle); cudssHandle = nullptr; }
     cleanupCuSolverHost();
 
     if (device_x) cudaFree(device_x);
@@ -182,6 +183,18 @@ CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::~CUDASparseCholeskySolverCUDSS()
     cudaStreamDestroy(stream);
 }
 
+template<class TMatrix, class TVector>
+void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::init()
+{
+    Inherit1::init();
+
+    if (!cudssHandle)
+    {
+        checkCuDSS(cudssCreate(&cudssHandle));
+        checkCuDSS(cudssSetStream(cudssHandle, stream));
+    }
+}
+
 // ============================================================================
 // cuDSS GPU Path
 // ============================================================================
@@ -191,8 +204,6 @@ void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::initCuDSS()
 {
     if (cudssInitialized) return;
 
-    checkCuDSS(cudssCreate(&cudssHandle));
-    checkCuDSS(cudssSetStream(cudssHandle, stream));
     checkCuDSS(cudssConfigCreate(&cudssConfig));
     checkCuDSS(cudssDataCreate(cudssHandle, &cudssData));
 
@@ -223,7 +234,6 @@ void CUDASparseCholeskySolverCUDSS<TMatrix,TVector>::cleanupCuDSS()
     if (cudssMatrixB) { cudssMatrixDestroy(cudssMatrixB); cudssMatrixB = nullptr; }
     if (cudssData) { cudssDataDestroy(cudssHandle, cudssData); cudssData = nullptr; }
     if (cudssConfig) { cudssConfigDestroy(cudssConfig); cudssConfig = nullptr; }
-    if (cudssHandle) { cudssDestroy(cudssHandle); cudssHandle = nullptr; }
 
     cudssInitialized = false;
 }
