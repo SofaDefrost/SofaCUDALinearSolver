@@ -1,0 +1,29 @@
+<!-- A prefab declaring a beam, to be used in all examples matching FEMBAR-*.scn -->
+<Node name="Group">
+    <Node name="plugins">
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.SceneUtility"/> <!-- Needed to use components [InfoComponent] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [HexahedronFEMForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
+        <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+        <RequiredPlugin pluginName="SofaCUDALinearSolver"/>
+    </Node>
+
+    <VisualStyle displayFlags="showBehaviorModels showForceFields" />
+
+    <DefaultAnimationLoop name="animationLoop"/>
+    <DefaultVisualManagerLoop name="visualLoop"/>
+
+    <EulerImplicitIntegrationScheme name="odesolver" rayleighStiffness="0.1" rayleighMass="0.1" />
+    <MechanicalObject name="DoFs" />
+    <UniformMass name="mass" totalMass="320" />
+    <RegularGridTopology name="grid" nx="8" ny="8" nz="40" xmin="-9" xmax="-6" ymin="0" ymax="3" zmin="0" zmax="19" />
+    <BoxROI name="box" box="-10 -1 -0.0001  -5 4 0.0001"/>
+    <FixedConstraint indices="@box.indices" />
+    <CorotationalFEMForceField name="FEM" template="Vec3,Hexahedron" youngModulus="4000" poissonRatio="0.3"/>
+<!--    <HexahedronFEMForceField name="FEM" youngModulus="4000" poissonRatio="0.3" method="large" />-->
+</Node>
