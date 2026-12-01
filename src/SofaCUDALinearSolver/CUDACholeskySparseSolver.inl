@@ -21,7 +21,7 @@
 ******************************************************************************/
 #pragma once
 
-#include <SofaCUDALinearSolver/CUDACholeksySparseSolver.h>
+#include <SofaCUDALinearSolver/CUDACholeskySparseSolver.h>
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.inl>
 #include <sofa/helper/ScopedAdvancedTimer.h>
 #include <SofaCUDALinearSolver/utils.h>

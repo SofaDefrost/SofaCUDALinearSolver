@@ -20,7 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #define SOFA_PLUGIN_CUDASPARSECHOLESKYSOLVER_CPP
-#include <SofaCUDALinearSolver/CUDACholeksySparseSolver.inl>
+#include <SofaCUDALinearSolver/CUDACholeskySparseSolver.inl>
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.inl>
 #include <sofa/component/linearsystem/MatrixProjectionMethod.inl>
 #include <sofa/component/linearsystem/MappedMassMatrixObserver.inl>
