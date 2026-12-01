@@ -95,8 +95,9 @@ private:
     Real* device_x;
     Real* device_b;
 
-    void* buffer_gpu;
-    void* buffer_cpu;
+    void* device_workBuffer; ///< device memory (cudaMalloc): cuSOLVER workspace for the GPU path
+    sofa::type::vector<char> host_workBuffer; ///< host memory: cuSOLVER workspace for the CPU path
+    sofa::type::vector<char> host_permBuffer; ///< host memory: workspace for cusolverSpXcsrpermHost
 
     bool notSameShape;
 
